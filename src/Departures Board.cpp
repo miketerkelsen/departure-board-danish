@@ -2230,7 +2230,7 @@ void drawTrainIcon(int x, int y) {
 // safe here (rdService has no pointers/dynamic members); this is only ever a temporary bridge until
 // the next real fetch overwrites station wholesale and re-establishes ground truth.
 // Tog mode (stopsInBoard) gets every departure's stop list inside the board response itself, and the fetch
-// worker's result buffer (xfrStation) keeps all of them until the NEXT fetch overwrites it - while
+// worker's result buffer (xfrStation) keeps all of them until the NEXT fetch that gets a response overwrites it - while
 // station only ever holds the stops of the primary and next departure. So whenever a train becomes
 // primary or next without having its stops (the one before it left, or several left together, or a
 // repeat was dropped), look them up there by identity - same journey id and scheduled time, not by

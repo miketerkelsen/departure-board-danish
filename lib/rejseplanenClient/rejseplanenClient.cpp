@@ -738,33 +738,6 @@ int rejseplanenClient::fetchDepartures(rdStation *station, stnMessages *messages
         portEXIT_CRITICAL(&lineDirCacheMux);
     }
 
-    xStation->numServices = 0;
-    xMessages->numMessages = 0;
-    xStation->platformAvailable = false;
-    strlcpy(xStation->location, stopId, sizeof(xStation->location));
-    // See pendingSplitInfo's own declaration comment for why this is just 2 scalars, not part of the
-    // per-service reset loop below.
-    pendingSplitInfo[0][0] = '\0';
-    pendingSplitInfo[1][0] = '\0';
-    for (int i=0;i<MAXBOARDSERVICES;++i) {
-        xStation->service[i].sTime[0] = '\0';
-        xStation->service[i].destination[0] = '\0';
-        xStation->service[i].via[0] = '\0';
-        xStation->service[i].origin[0] = '\0';
-        xStation->service[i].etd[0] = '\0';
-        xStation->service[i].platform[0] = '\0';
-        xStation->service[i].opco[0] = '\0';
-        xStation->service[i].calling[0] = '\0';
-        xStation->service[i].serviceID[0] = '\0';
-        xStation->service[i].trainLength = 0;
-        xStation->service[i].classesAvailable = 0;
-        xStation->service[i].serviceType = 0;
-        xStation->service[i].isCancelled = false;
-        xStation->service[i].isDelayed = false;
-        xStation->service[i].isSTog = false;
-        xStation->service[i].isMetro = false;
-        xStation->service[i].sSec = 0;
-    }
     numCallingStops = 0;
 
     // Kept open across this departureBoard request AND (when fetchCallingPoints ends up needing a
@@ -819,6 +792,39 @@ int rejseplanenClient::fetchDepartures(rdStation *station, stnMessages *messages
         if (headerResult == UPD_TIMEOUT) strcpy(js->lastResultMessage,"Error: GET timed out");
         else if (!js->lastResultMessage[0]) sprintf(js->lastResultMessage,"Error: HTTP status %d",headerResult);
         return headerResult;
+    }
+
+    // The result buffer is only emptied now that there is a response to fill it with. Until then it
+    // still holds the previous load, and in Tog mode that is where the sketch looks up the stops of a
+    // train that moves up on the board (see stopsFromBoardBuffer() in the sketch). Emptying it before
+    // connecting meant one failed fetch threw those stop lists away, and the next train to become
+    // primary had no "Stopper ved" until a later fetch got through.
+    xStation->numServices = 0;
+    xMessages->numMessages = 0;
+    xStation->platformAvailable = false;
+    strlcpy(xStation->location, stopId, sizeof(xStation->location));
+    // See pendingSplitInfo's own declaration comment for why this is just 2 scalars, not part of the
+    // per-service reset loop below.
+    pendingSplitInfo[0][0] = '\0';
+    pendingSplitInfo[1][0] = '\0';
+    for (int i=0;i<MAXBOARDSERVICES;++i) {
+        xStation->service[i].sTime[0] = '\0';
+        xStation->service[i].destination[0] = '\0';
+        xStation->service[i].via[0] = '\0';
+        xStation->service[i].origin[0] = '\0';
+        xStation->service[i].etd[0] = '\0';
+        xStation->service[i].platform[0] = '\0';
+        xStation->service[i].opco[0] = '\0';
+        xStation->service[i].calling[0] = '\0';
+        xStation->service[i].serviceID[0] = '\0';
+        xStation->service[i].trainLength = 0;
+        xStation->service[i].classesAvailable = 0;
+        xStation->service[i].serviceType = 0;
+        xStation->service[i].isCancelled = false;
+        xStation->service[i].isDelayed = false;
+        xStation->service[i].isSTog = false;
+        xStation->service[i].isMetro = false;
+        xStation->service[i].sSec = 0;
     }
 
     JsonStreamingParserGS parser;
