@@ -83,3 +83,79 @@ static inline void convertUtf8ToBoardText(char *input, size_t maxLen) {
     }
     input[out] = 0;
 }
+
+// ---- Text from RSS feeds -------------------------------------------------------------------------
+// News headlines arrive as UTF-8 with typographic punctuation the board's fonts have no glyphs for. This
+// folds it to plain ASCII (en/em dash -> "-", curly quotes -> ' and ", ellipsis -> "...", guillemets ->
+// ", euro -> "EUR", no-break space -> space) and drops anything else that can't be shown (emoji, CJK ...).
+// The letters convertUtf8ToBoardText() handles (lead bytes C3/C4/C5: all of aeoeaa, accented letters,
+// Czech) are left alone for it. Never grows the text: every replacement is no longer than the bytes it
+// replaces, so it works in place.
+static inline void convertTypographyToBoardText(char *input) {
+    if (!input || !input[0]) return;
+    size_t len = strlen(input);
+    size_t out = 0;
+    for (size_t i = 0; i < len;) {
+        unsigned char c = (unsigned char)input[i];
+        if (c < 0x80) { input[out++] = input[i++]; continue; }
+        if ((c == 0xC3 || c == 0xC4 || c == 0xC5) && i + 1 < len && ((unsigned char)input[i + 1] & 0xC0) == 0x80) {
+            input[out++] = input[i++];            // a letter convertUtf8ToBoardText() handles: keep BOTH bytes for it
+            input[out++] = input[i++];
+            continue;
+        }
+        size_t n = (c >= 0xF0) ? 4 : (c >= 0xE0) ? 3 : (c >= 0xC0) ? 2 : 1;
+        if (n == 1 || i + n > len) { i++; continue; }          // stray continuation byte, or cut off at the end
+        uint32_t cp = 0;
+        if (n == 2) cp = ((c & 0x1F) << 6) | (input[i + 1] & 0x3F);
+        else if (n == 3) cp = ((uint32_t)(c & 0x0F) << 12) | ((uint32_t)(input[i + 1] & 0x3F) << 6) | (input[i + 2] & 0x3F);
+        i += n;
+        if (n == 2 && cp >= 0xA1 && cp <= 0xFF) {
+            if (cp == 0xAB || cp == 0xBB) input[out++] = '"';   // guillemets
+            else input[out++] = (char)cp;                       // Latin-1 as is (degree sign, 1/2 ...)
+        } else if (cp == 0xA0 || (cp >= 0x2000 && cp <= 0x200A) || cp == 0x202F || cp == 0x205F) {
+            input[out++] = ' ';
+        } else if (cp == 0x2013 || cp == 0x2014 || cp == 0x2212) {
+            input[out++] = '-';
+        } else if (cp == 0x2018 || cp == 0x2019 || cp == 0x201A || cp == 0x2032) {
+            input[out++] = '\'';
+        } else if (cp == 0x201C || cp == 0x201D || cp == 0x201E || cp == 0x2033) {
+            input[out++] = '"';
+        } else if (cp == 0x2026) {
+            input[out++] = '.'; input[out++] = '.'; input[out++] = '.';
+        } else if (cp == 0x2022) {
+            input[out++] = '*';
+        } else if (cp == 0x20AC) {
+            input[out++] = 'E'; input[out++] = 'U'; input[out++] = 'R';
+        }
+        // anything else: dropped
+    }
+    input[out] = 0;
+}
+
+// The handful of XML entities headlines actually contain (the streaming parser doesn't decode them).
+// Every replacement is shorter than the entity, so this works in place too.
+static inline void decodeBasicXmlEntities(char *input) {
+    if (!input || !strchr(input, '&')) return;
+    static const struct { const char *ent; char ch; } table[] = {
+        {"&amp;", '&'}, {"&quot;", '"'}, {"&apos;", '\''}, {"&#39;", '\''}, {"&#x27;", '\''}, {"&lt;", '<'}, {"&gt;", '>'}
+    };
+    size_t len = strlen(input), out = 0;
+    for (size_t i = 0; i < len;) {
+        bool hit = false;
+        if (input[i] == '&') {
+            for (size_t k = 0; k < sizeof(table) / sizeof(table[0]); k++) {
+                size_t el = strlen(table[k].ent);
+                if (strncmp(input + i, table[k].ent, el) == 0) { input[out++] = table[k].ch; i += el; hit = true; break; }
+            }
+        }
+        if (!hit) input[out++] = input[i++];
+    }
+    input[out] = 0;
+}
+
+// Everything a feed headline needs, in the right order: entities, then typography, then the letters.
+static inline void convertFeedTextToBoardText(char *input) {
+    decodeBasicXmlEntities(input);
+    convertTypographyToBoardText(input);
+    convertUtf8ToBoardText(input, 0);
+}

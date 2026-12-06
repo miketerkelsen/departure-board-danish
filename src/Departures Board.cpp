@@ -1981,7 +1981,10 @@ void loadConfig(bool coldBoot = false, boardModes requestedMode = MODE_LOADCONFI
 
 void buildRssMessage() {
   if (rss.numRssTitles>0) {
-    sprintf(rssMessage,"%s: %s",rssName.c_str(),rss.rssTitle[0]);
+    char feedName[40];
+    strlcpy(feedName,rssName.c_str(),sizeof(feedName));
+    convertFeedTextToBoardText(feedName);   // the name comes from the web page as UTF-8 ("B\xc3\xb8rsen")
+    snprintf(rssMessage,MAXMESSAGESIZE,"%s: %s",feedName,rss.rssTitle[0]);
     for (int i=1;i<rss.numRssTitles;i++) {
       if (strlen(rssMessage) + strlen(rss.rssTitle[i]) + 1 < MAXMESSAGESIZE) {
         strcat(rssMessage,"\x90");

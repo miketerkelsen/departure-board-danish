@@ -11,6 +11,7 @@
 
 #include <rssClient.h>
 #include <xmlListener.h>
+#include <boardText.h>
 #include <HTTPClient.h>
 #include <WiFiClientSecure.h>
 #include <WiFiClient.h>
@@ -31,6 +32,17 @@ void rssClient::trim(char* str) {
 
     if (start != str)
         memmove(str, start, end - start + 1);
+}
+
+// If the text ends in the first part of a multi-byte UTF-8 letter (strlcpy cut it), remove that part
+static void dropIncompleteUtf8Tail(char* str) {
+    size_t len = strlen(str);
+    if (len == 0) return;
+    size_t j = len - 1;
+    while (j > 0 && ((unsigned char)str[j] & 0xC0) == 0x80) j--;   // back up to the lead byte
+    unsigned char lead = (unsigned char)str[j];
+    size_t need = (lead >= 0xF0) ? 4 : (lead >= 0xE0) ? 3 : (lead >= 0xC0) ? 2 : 1;
+    if (len - j < need) str[j] = '\0';
 }
 
 // Load the RSS feed item titles
@@ -126,8 +138,12 @@ void rssClient::parameter(const char *param)
 void rssClient::value(const char *value)
 {
     if (strcmp(js->currentPath, "item/title") == 0) {
-        strlcpy(rssTitle[numRssTitles],value,MAX_RSS_TITLE_SIZE);
-        trim(rssTitle[numRssTitles]);
+        char *t = rssTitle[numRssTitles];
+        strlcpy(t,value,MAX_RSS_TITLE_SIZE);
+        dropIncompleteUtf8Tail(t);   // the copy above may have cut a multi-byte letter in half
+        convertFeedTextToBoardText(t);   // UTF-8 -> the board's single-byte text (aeoeaa etc.)
+        trim(t);
+        if (t[0] == '\0') return;   // nothing left to show
         numRssTitles++;
     }
 }
