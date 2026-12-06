@@ -29,6 +29,59 @@
     .fdk {background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 37 28'%3E%3Crect width='37' height='28' fill='%23C8102E'/%3E%3Crect x='12' width='4' height='28' fill='%23fff'/%3E%3Crect y='12' width='37' height='4' fill='%23fff'/%3E%3C/svg%3E");}
     .fse {background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 10'%3E%3Crect width='16' height='10' fill='%23006AA7'/%3E%3Crect x='5' width='2' height='10' fill='%23FECC00'/%3E%3Crect y='4' width='16' height='2' fill='%23FECC00'/%3E%3C/svg%3E");}
 </style>
+<style id="lbTheme">
+  /* Look taken from the Odense Letbane Map page: soft green accent, rounded cards, light/dark by the browser's setting */
+  html[data-bs-theme="light"] { --lb-bg:#f4f6f4; --lb-bg-rgb:244,246,244; --lb-card:#ffffff; --lb-ink:#1b2a1f; --lb-ink-rgb:27,42,31; --lb-dim:#5d6f62; --lb-line:#d7ded9; --lb-accent:#0f7a3d; --lb-accent-ink:#ffffff; --lb-accent-rgb:15,122,61; }
+  html[data-bs-theme="dark"]  { --lb-bg:#121a14; --lb-bg-rgb:18,26,20;   --lb-card:#1b261e; --lb-ink:#e8efe9; --lb-ink-rgb:232,239,233; --lb-dim:#9db1a2; --lb-line:#2e3d33; --lb-accent:#3fbf74; --lb-accent-ink:#0b1a10; --lb-accent-rgb:63,191,116; }
+  html[data-bs-theme] {
+    --bs-body-bg:var(--lb-bg); --bs-body-bg-rgb:var(--lb-bg-rgb); --bs-tertiary-bg:var(--lb-bg); --bs-tertiary-bg-rgb:var(--lb-bg-rgb);
+    --bs-body-color:var(--lb-ink); --bs-body-color-rgb:var(--lb-ink-rgb); --bs-emphasis-color:var(--lb-ink);
+    --bs-secondary-color:var(--lb-dim); --bs-secondary-bg:var(--lb-card); --bs-border-color:var(--lb-line);
+    --bs-primary:var(--lb-accent); --bs-primary-rgb:var(--lb-accent-rgb);
+    --bs-link-color:var(--lb-accent); --bs-link-color-rgb:var(--lb-accent-rgb); --bs-link-hover-color:var(--lb-accent); --bs-link-hover-color-rgb:var(--lb-accent-rgb);
+    --bs-border-radius:.5rem; --bs-border-radius-lg:.75rem; --bs-focus-ring-color:rgba(var(--lb-accent-rgb),.25);
+  }
+  body { font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
+  .lb-title { font-size:1.35rem; font-weight:700; line-height:1.9rem; }
+  #formsettings legend { text-align:left !important; }
+
+  /* every block of the settings page is a card */
+  #formsettings fieldset > div.mb-3 { background:var(--lb-card); border:1px solid var(--lb-line); border-radius:12px; padding:14px 16px; margin-bottom:14px !important; }
+  .card { --bs-card-bg:var(--lb-card); --bs-card-border-color:var(--lb-line); --bs-card-border-radius:.75rem; box-shadow:none !important; }
+  .card-header.bg-primary { color:var(--lb-accent-ink) !important; }
+  .card-header.bg-primary .text-white { color:var(--lb-accent-ink) !important; }
+  .card .form-label.fw-bold { font-weight:600 !important; }
+
+  /* the three tabs */
+  .custom-tabs { overflow:visible; }
+  .custom-tabs .nav-tabs { border-bottom:0; gap:6px; flex-wrap:wrap; margin-top:6px !important; margin-bottom:10px; }
+  .custom-tabs .nav-tabs .nav-link { border:1px solid var(--lb-line); border-radius:999px; background:var(--lb-card); color:var(--lb-ink); padding:6px 16px; font-weight:600; }
+  .custom-tabs .nav-tabs .nav-link:hover { border-color:var(--lb-accent); }
+  .custom-tabs .nav-tabs .nav-link.active { background:var(--lb-accent); border-color:var(--lb-accent); color:var(--lb-accent-ink); }
+  .custom-tabs .tab-content { background:var(--lb-card); border:1px solid var(--lb-line); border-radius:12px; padding:12px 16px; }
+
+  /* buttons, inputs, sliders */
+  .btn { --bs-btn-border-radius:.5rem; }
+  .btn-primary { --bs-btn-bg:var(--lb-accent); --bs-btn-border-color:var(--lb-accent); --bs-btn-color:var(--lb-accent-ink);
+    --bs-btn-hover-bg:var(--lb-accent); --bs-btn-hover-border-color:var(--lb-accent); --bs-btn-hover-color:var(--lb-accent-ink);
+    --bs-btn-active-bg:var(--lb-accent); --bs-btn-active-border-color:var(--lb-accent); --bs-btn-active-color:var(--lb-accent-ink);
+    --bs-btn-disabled-bg:var(--lb-accent); --bs-btn-disabled-border-color:var(--lb-accent); --bs-btn-disabled-color:var(--lb-accent-ink); font-weight:600; }
+  .btn-primary:hover { filter:brightness(1.08); }
+  .btn-outline-secondary { --bs-btn-color:var(--lb-ink); --bs-btn-border-color:var(--lb-line); --bs-btn-hover-color:var(--lb-ink); --bs-btn-hover-bg:transparent; --bs-btn-hover-border-color:var(--lb-accent);
+    --bs-btn-active-color:var(--lb-accent-ink); --bs-btn-active-bg:var(--lb-accent); --bs-btn-active-border-color:var(--lb-accent); --bs-btn-disabled-color:var(--lb-dim); --bs-btn-disabled-border-color:var(--lb-line); }
+  .form-control:focus, .form-select:focus { border-color:var(--lb-accent); box-shadow:0 0 0 .2rem rgba(var(--lb-accent-rgb),.25); }
+  .form-check-input:focus { border-color:var(--lb-accent); box-shadow:0 0 0 .2rem rgba(var(--lb-accent-rgb),.25); }
+  .form-check-input:checked { background-color:var(--lb-accent); border-color:var(--lb-accent); }
+  .form-range::-webkit-slider-runnable-track { background-color:var(--lb-line); }
+  .form-range::-moz-range-track { background-color:var(--lb-line); }
+  .form-range::-webkit-slider-thumb { background-color:var(--lb-accent); }
+  .form-range::-moz-range-thumb { background-color:var(--lb-accent); }
+  .form-range:focus::-webkit-slider-thumb { box-shadow:0 0 0 1px var(--lb-bg),0 0 0 .25rem rgba(var(--lb-accent-rgb),.25); }
+  .dropdown-menu { --bs-dropdown-bg:var(--lb-card); --bs-dropdown-border-color:var(--lb-line); --bs-dropdown-border-radius:.75rem; --bs-dropdown-link-color:var(--lb-ink); --bs-dropdown-link-hover-bg:var(--lb-bg); --bs-dropdown-link-hover-color:var(--lb-ink); --bs-dropdown-link-active-bg:var(--lb-accent); --bs-dropdown-link-active-color:var(--lb-accent-ink); }
+  .modal { --bs-modal-bg:var(--lb-card); --bs-modal-border-color:var(--lb-line); --bs-modal-border-radius:.75rem; }
+  .list-group { --bs-list-group-bg:var(--lb-card); --bs-list-group-border-color:var(--lb-line); --bs-list-group-color:var(--lb-ink); }
+</style>
+
 <body class="bg-body-tertiary py-4">
     <div style="width: min(90%, 500px); margin: 0 auto; padding: 0 10px;">
         <div class="card shadow-sm border-0">

@@ -22,6 +22,10 @@ class touchSensor {
     unsigned long touchStartedMs = false;
     bool shortTapDetected = false;
     bool longTapDetected = false;
+    bool doubleTapDetected = false;
+    bool waitingForDoubleTap = false;   // a first short tap has ended and a second one may follow
+    unsigned long doubleTapWindowMs = 400;   // 0 = no double tap: a short tap is reported at once
+    unsigned long firstTapEndTimeMs = 0;
     unsigned long longTapMs = 800;
     unsigned long lastTapTime = 0;
 
@@ -31,7 +35,9 @@ class touchSensor {
     bool isTouched();
     bool wasShortTapped();
     bool wasLongTapped();
+    bool wasDoubleTapped();
     int secsSinceLastTap();
     void setLongTapTime(unsigned long ms);
     void setDebounceTime(unsigned long ms);
+    void setDoubleTapWindow(unsigned long ms);
 };

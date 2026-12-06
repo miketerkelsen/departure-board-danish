@@ -4,7 +4,7 @@ This is an ESP32 based Departures Board for Danish public transport, using data 
 
 ## Features
 * All processing is done onboard by the ESP32 processor, no middleware servers
-* Support for a touch sensor to switch modes / stations / wake from screensaver
+* Support for a touch sensor to switch modes / stations / wake from screensaver, with a configurable long tap and double tap (full screen clock, or screen off/on)
 * Smooth animation matching real station departure boards
 * Four board modes, all powered by Rejseplanen:
   * **Tog** - intercity/regional trains (IC, Lyntog, Regionaltog, Togbus, S-tog), filterable by train type
@@ -17,6 +17,10 @@ This is an ESP32 based Departures Board for Danish public transport, using data 
 * Optionally only show services heading towards a particular calling-at station (Tog mode)
 * Scheduler and Carousel modes to automatically switch between any combination of configured stations/stops
 * Fully-featured browser based configuration screens with live station search for all four modes
+* Separate day time and night time brightness, with the times chosen in the web configuration
+* Sleep mode (screensaver) start and end times can be set to the minute
+* "Show Board Display" in the web configuration menu shows a live picture of what the board is displaying (refreshed every 10 seconds)
+* Tog mode: choose how many departures (3 to 9) the board fetches and cycles through
 * Automatic firmware updates (optional), including daily update checks
 * Displays the weather at the selected location (optional)
 * Optionally display RSS headline feeds, with a built-in editor to add custom feeds

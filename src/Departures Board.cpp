@@ -55,6 +55,7 @@
 #include <webgui/editrss.h>
 #include <webgui/rss.h>
 #include <time.h>
+#include <array>
 
 #include <SPI.h>
 #include <U8g2lib.h>
@@ -380,11 +381,13 @@ static unsigned long timer = 0;
 static bool isSleeping = false;            // Is the screen sleeping (showing the "screensaver")
 static bool sleepEnabled = true;           // Is overnight sleep enabled?
 static bool forcedSleep = false;           // Is the system in manual sleep mode?
+static bool forcedSleepByTap = false;      // ...turned on by a long/double tap action (a short tap then wakes it again)
 static bool forcedAwake = false;           // Was the system woken by touch sensor?
 static int stayAwakeSeconds = 300;         // How long to force stay awake since last tap
 static bool sleepClock = true;             // Showing the clock in sleep mode?
 static bool useNSEclockForSleep = false;   // Use the large NSE clock in "sleep" mode?
-static bool longPressClock = false;        // Long press switches to NSE clock mode
+static byte longPressAction = 0;           // What a long tap does: 0 nothing, 1 full screen clock, 2 screen off/on
+static byte doublePressAction = 0;         // What a double tap does (same choices)
 static bool showClockNoServices = false;   // Show the NSE clock when no train services at location
 static bool noServiceClockIsActive = false;// NSE clock is active due to no services at location
 static bool NSEclockIsActive = false;      // Is the large NSE clock active
@@ -396,9 +399,14 @@ static bool dateEnabled = true;            // Showing the date on screen?
 static bool weatherEnabled = false;        // Showing weather at station location. Requires an OpenWeatherMap API key.
 static bool firmwareUpdates = true;        // Check for and install firmware updates automatically at boot?
 static bool dailyUpdateCheck = false;      // Check for and install firmware updates at midnight?
-static byte sleepStarts = 23;              // Hour at which the overnight sleep (screensaver) begins
-static byte sleepEnds = 6;                 // Hour at which the overnight sleep (screensaver) ends
-static int brightness = 50;                // Initial brightness level of the OLED screen
+static int sleepStarts = 1380;             // Time (minutes after midnight) at which the overnight sleep (screensaver) begins - 23:00
+static int sleepEnds = 360;                // Time (minutes after midnight) at which the overnight sleep (screensaver) ends - 06:00
+static int brightness = 50;                // Initial brightness level of the OLED screen (day time)
+static int brightnessNight = 50;           // Night time brightness level of the OLED screen
+static int dayTime = 480;                  // Time (minutes after midnight) at which day time begins - 08:00
+static int nightTime = 1320;               // Time (minutes after midnight) at which night time begins - 22:00
+static bool isNightTime = false;           // Is it night time now?
+static int maxTogServices = DKRAIL_LETBANE_MAX_SERVICES; // Tog board: how many departures to fetch and rotate through (3-9)
 static unsigned long lastWiFiReconnect=0;  // Last WiFi reconnection time (millis)
 static bool firstLoad = true;              // Are we loading for the first time (no station config)?
 static int prevProgressBarPosition=0;      // Used for progress bar smooth animation
@@ -1500,6 +1508,8 @@ void checkPostWebUpgrade() {
   }
 }
 
+int getTimeInMinutes();   // defined below
+
 // Returns true if sleep mode is enabled and we're within the sleep period
 bool isSnoozing() {
   if (forcedSleep || NSEclockIsActive) return true;
@@ -1508,11 +1518,11 @@ bool isSnoozing() {
     else return false;
   }
   if (!sleepEnabled) return false;
-  byte myHour = timeinfo.tm_hour;
+  int myTime = getTimeInMinutes();
   if (sleepStarts > sleepEnds) {
-    if ((myHour >= sleepStarts) || (myHour < sleepEnds)) return true; else return false;
+    if ((myTime >= sleepStarts) || (myTime < sleepEnds)) return true; else return false;
   } else {
-    if ((myHour >= sleepStarts) && (myHour < sleepEnds)) return true; else return false;
+    if ((myTime >= sleepStarts) && (myTime < sleepEnds)) return true; else return false;
   }
 }
 
@@ -1606,6 +1616,20 @@ bool pruneFromPhrase(char* input, const char* target) {
 
 int getTimeInMinutes() {
   return (timeinfo.tm_hour * 60 + timeinfo.tm_min);
+}
+
+// True when the clock says it is night time. dayTime/nightTime are minutes after midnight and the night may run through
+// midnight. Until the clock has been set the board stays on the day setting.
+bool isItNightTime() {
+  if (timeinfo.tm_year < 100) return false;
+  int myTime = getTimeInMinutes();
+  if (nightTime > dayTime) return (myTime >= nightTime) || (myTime < dayTime);
+  return (myTime >= nightTime) && (myTime < dayTime);
+}
+
+// Put the panel on the brightness that belongs to the time of day
+void configDayNight() {
+  u8g2.setContrast(isNightTime ? brightnessNight : brightness);
 }
 
 void loadSlot(JsonObjectConst slot, bool isDefault, boardModes requestedMode) {
@@ -1787,10 +1811,26 @@ void loadConfig(bool coldBoot = false, boardModes requestedMode = MODE_LOADCONFI
         if (settings["weather"].is<bool>())           weatherEnabled = settings["weather"];
         if (settings["update"].is<bool>())            firmwareUpdates = settings["update"];
         if (settings["updateDaily"].is<bool>())       dailyUpdateCheck = settings["updateDaily"];
-        if (settings["sleepStarts"].is<int>())        sleepStarts = settings["sleepStarts"];
-        if (settings["sleepEnds"].is<int>())          sleepEnds = settings["sleepEnds"];
+        {   // "HH:MM" - or a whole hour as a number, as saved by earlier versions
+          int sh, sm;
+          if (settings["sleepStarts"].is<const char*>() && sscanf(settings["sleepStarts"], "%d:%d", &sh, &sm) == 2) sleepStarts = (sh * 60) + sm;
+          else if (settings["sleepStarts"].is<int>()) sleepStarts = settings["sleepStarts"].as<int>() * 60;
+          if (settings["sleepEnds"].is<const char*>() && sscanf(settings["sleepEnds"], "%d:%d", &sh, &sm) == 2) sleepEnds = (sh * 60) + sm;
+          else if (settings["sleepEnds"].is<int>()) sleepEnds = settings["sleepEnds"].as<int>() * 60;
+        }
         if (settings["brightness"].is<int>())         brightness = settings["brightness"];
-        if (settings["longPressClock"].is<bool>())    longPressClock = settings["longPressClock"];
+        brightnessNight = settings["brightnessNight"].is<int>() ? settings["brightnessNight"].as<int>() : brightness;   // no night level saved: same as day
+        {
+          int dh, dm;
+          dayTime = 480; nightTime = 1320;
+          if (settings["dayTime"].is<const char*>() && sscanf(settings["dayTime"], "%d:%d", &dh, &dm) == 2) dayTime = (dh * 60) + dm;
+          if (settings["nightTime"].is<const char*>() && sscanf(settings["nightTime"], "%d:%d", &dh, &dm) == 2) nightTime = (dh * 60) + dm;
+        }
+        maxTogServices = settings["maxTogServices"].is<int>() ? constrain(settings["maxTogServices"].as<int>(), 3, DKRAIL_LETBANE_MAX_SERVICES) : DKRAIL_LETBANE_MAX_SERVICES;
+        // earlier versions only had "long press shows the clock" (longPressClock)
+        longPressAction = settings["longPressAction"].is<int>() ? settings["longPressAction"].as<int>() : (settings["longPressClock"].as<bool>() ? 1 : 0);
+        doublePressAction = settings["doublePressAction"].is<int>() ? settings["doublePressAction"].as<int>() : 0;
+        button.setDoubleTapWindow(doublePressAction ? 400 : 0);   // no double tap action: a short tap acts at once
         if (settings["sleepUseBigClock"].is<bool>())  useNSEclockForSleep = (settings["sleepUseBigClock"] && sleepClock);
 
         if (settings["noScroll"].is<bool>())          noScrolling = settings["noScroll"];
@@ -2703,7 +2743,7 @@ void drawStationBoard() {
   if (firstLoad) {
     // Clear the entire screen for the first load since boot up/wake from sleep
     u8g2.clearBuffer();
-    u8g2.setContrast(brightness);
+    configDayNight();
     firstLoad=false;
     line3Service = noScrolling ? 1 : 0;
   } else {
@@ -2974,7 +3014,7 @@ void drawUndergroundBoard() {
   if (firstLoad) {
     // Clear the entire screen for the first load since boot up/wake from sleep
     u8g2.clearBuffer();
-    u8g2.setContrast(brightness);
+    configDayNight();
     firstLoad=false;
     displayedTime[0] = '\0';   // the footer (rule + clock) went with the buffer - have drawCurrentTimeUG() put it back
   } else {
@@ -3082,7 +3122,7 @@ void drawBusDeparturesBoard() {
   if (firstLoad) {
     // Clear the entire screen for the first load since boot up/wake from sleep
     u8g2.clearBuffer();
-    u8g2.setContrast(brightness);
+    configDayNight();
     firstLoad=false;
   } else {
       // Clear the top three lines
@@ -3444,13 +3484,99 @@ void handleBrightness(AsyncWebServerRequest *request) {
   if (request->hasParam("b")) {
     int level = request->getParam("b")->value().toInt();
     if (level>0 && level<256) {
-      u8g2.setContrast(level);
-      brightness = level;
+      u8g2.setContrast(level);   // preview only - the saved day/night levels change when the settings are saved
       sendResponse(200,"OK",request);
       return;
     }
   }
   sendResponse(200,"invalid request",request);
+}
+
+// Streams the OLED frame buffer as a 1-bit BMP so the web GUI can show what the board is displaying (/screen.bmp)
+void streamScreenBMP(U8G2 &u8g2, AsyncWebServerRequest *request) {
+  const uint8_t *buf = u8g2.getBufferPtr();
+  if (!buf) {
+    request->send(500, "text/plain", "U8g2 buffer unavailable");
+    return;
+  }
+
+  // Physical buffer dimensions (256x64 for SSD1322)
+  const uint16_t width         = u8g2.getBufferTileWidth() * 8;
+  const uint16_t height        = u8g2.getBufferTileHeight() * 8;
+  const uint32_t rowStride     = ((width + 31) / 32) * 4;
+  const uint32_t pixelDataSize = rowStride * height;
+  const uint32_t fileSize      = 62 + pixelDataSize;
+
+  // Fixed 62-byte BMP header + 2-colour palette (captured by value for the async callback)
+  const std::array<uint8_t, 62> header = {{
+    // BITMAPFILEHEADER (14 bytes)
+    'B', 'M',
+    (uint8_t)(fileSize), (uint8_t)(fileSize >> 8),
+    (uint8_t)(fileSize >> 16), (uint8_t)(fileSize >> 24),
+    0, 0, 0, 0,
+    62, 0, 0, 0,
+
+    // BITMAPINFOHEADER (40 bytes)
+    40, 0, 0, 0,
+    (uint8_t)(width), (uint8_t)(width >> 8),
+    (uint8_t)(width >> 16), (uint8_t)(width >> 24),
+    (uint8_t)(height), (uint8_t)(height >> 8),
+    (uint8_t)(height >> 16), (uint8_t)(height >> 24),
+    1, 0,
+    1, 0,
+    0, 0, 0, 0,
+    (uint8_t)(pixelDataSize), (uint8_t)(pixelDataSize >> 8),
+    (uint8_t)(pixelDataSize >> 16), (uint8_t)(pixelDataSize >> 24),
+    0, 0, 0, 0,
+    0, 0, 0, 0,
+    2, 0, 0, 0,
+    2, 0, 0, 0,
+    // Colour table (8 bytes, BGRA)
+    0x00, 0x00, 0x00, 0x00, // Index 0: black (pixel off)
+    0xFF, 0xFF, 0xFF, 0x00  // Index 1: white (pixel on)
+  }};
+
+  AsyncWebServerResponse *response = request->beginResponse(
+    "image/bmp",
+    fileSize,
+    [buf, width, height, rowStride, fileSize, header](uint8_t *buffer, size_t maxLen, size_t index) -> size_t {
+      if (index >= fileSize) return 0;
+
+      const size_t bytesToWrite = (maxLen < (fileSize - index)) ? maxLen : (fileSize - index);
+
+      for (size_t i = 0; i < bytesToWrite; i++) {
+        const size_t pos = index + i;
+
+        if (pos < header.size()) {
+          buffer[i] = header[pos];
+        } else {
+          const size_t   dataOffset = pos - header.size();
+          const uint16_t bmpRow     = dataOffset / rowStride;
+          const uint16_t rowByte    = dataOffset % rowStride;
+          const uint16_t y          = (height - 1) - bmpRow; // BMP stores rows bottom-to-top
+          const uint16_t xStart     = rowByte * 8;
+
+          uint8_t outByte = 0;
+          if (xStart < width) {
+            const uint32_t pageOffset = (y >> 3) * width;
+            const uint8_t  u8g2Mask   = 1 << (y & 7);
+            const uint8_t  bits       = ((width - xStart) < 8) ? (width - xStart) : 8;
+
+            for (uint8_t bit = 0; bit < bits; bit++) {
+              if (buf[pageOffset + xStart + bit] & u8g2Mask) {
+                outByte |= (0x80 >> bit);
+              }
+            }
+          }
+          buffer[i] = outByte;
+        }
+      }
+
+      return bytesToWrite;
+    }
+  );
+  response->addHeader("Cache-Control", "no-store");
+  request->send(response);
 }
 
 // Web GUI has requested updates be installed
@@ -3482,6 +3608,7 @@ void handleControl(AsyncWebServerRequest *request) {
   String resp = "{\"sleeping\":";
   if (request->hasParam("sleep")) {
     if (request->getParam("sleep")->value() == "1") forcedSleep=true; else forcedSleep=false;
+    forcedSleepByTap = false;
   }
   if (request->hasParam("clock")) {
     if (request->getParam("clock")->value() == "1") sleepClock=true; else sleepClock=false;
@@ -4541,7 +4668,7 @@ void drawOdenseGroupLine(int group) {
 void drawOdenseBusBoard() {
   if (firstLoad) {
     u8g2.clearBuffer();
-    u8g2.setContrast(brightness);
+    configDayNight();
     firstLoad=false;
   }
   drawStationHeader(locationName,"",locationFilter,0);
@@ -4791,7 +4918,7 @@ void fetchDeparturesTask(void *pvParameters) {
       case FETCH_BOARD:
         switch (boardMode) {
           case MODE_DKRAIL:
-            lastUpdateResult = rejseplanenData.fetchDepartures(&station,&messages,locationCode,rejseplanenKey,DKRAIL_LETBANE_MAX_SERVICES,dkProducts,true,dkCallingStopId,nrTimeOffset,false,false,true);   // true: stop lists come inside the board response (passlist) - see stopsInBoard
+            lastUpdateResult = rejseplanenData.fetchDepartures(&station,&messages,locationCode,rejseplanenKey,maxTogServices,dkProducts,true,dkCallingStopId,nrTimeOffset,false,false,true);   // true: stop lists come inside the board response (passlist) - see stopsInBoard
             nextDataUpdate = millis()+nextFetchDelay();
             break;
           case MODE_LETBANE:
@@ -4876,7 +5003,7 @@ void setup(void) {
   strcpy(weatherMsg,"");                      // No weather message
   loadApiKeys();                              // Load the API keys from the apiKeys.json
   loadConfig(true,MODE_LOADCONFIG,true);      // Load the configuration settings from config.json (applyStartupMode: this is the real power-on boot)
-  u8g2.setContrast(brightness);               // Set the panel brightness to the user saved level
+  configDayNight();                           // Set the panel brightness to the user saved level
   if (flipScreen) u8g2.setFlipMode(1);
   u8g2.clearBuffer();
   drawStartupHeading();
@@ -4938,6 +5065,7 @@ void setup(void) {
   server.on("/sestationpicker", HTTP_GET, [](AsyncWebServerRequest *request){handleSeStationPicker(request);});
   server.on("/firmware", HTTP_GET, [](AsyncWebServerRequest *request){handleFirmwareInfo(request);});
   server.on("/brightness", HTTP_GET, [](AsyncWebServerRequest *request){handleBrightness(request);});
+  server.on("/screen.bmp", HTTP_GET, [](AsyncWebServerRequest *request) { streamScreenBMP(u8g2, request); });
   server.on("/ota", HTTP_GET, [](AsyncWebServerRequest *request){handleOtaUpdate(request);});
   server.on("/control", HTTP_GET, [](AsyncWebServerRequest *request){handleControl(request);});
   server.on("/success", HTTP_GET, [](AsyncWebServerRequest *request){request->send(200,contentTypeHtml,successPage);});
@@ -5217,6 +5345,16 @@ void setup(void) {
 }
 
 
+// What a long or double tap does, as chosen in the web configuration
+void actionTap(byte action) {
+  if (action == 1) {
+    NSEclockIsActive = !NSEclockIsActive;       // full screen clock - a short tap hides it again
+  } else if (action == 2) {
+    forcedSleep = !forcedSleep;                 // screen off / on, same as /control?sleep=
+    forcedSleepByTap = forcedSleep;
+  }
+}
+
 void loop(void) {
 
   if (touchEnabled) button.updateTouchState();
@@ -5224,12 +5362,15 @@ void loop(void) {
   if (button.wasShortTapped()) {
     if (isSleeping) {
       if (NSEclockIsActive) NSEclockIsActive = false;
+      else if (forcedSleep && forcedSleepByTap) forcedSleep = false;
       else forcedAwake = true;
     } else {
       switchToNextMode();
     }
-  } else if (button.wasLongTapped() && longPressClock) {
-    NSEclockIsActive = !NSEclockIsActive;
+  } else if (button.wasLongTapped()) {
+    actionTap(longPressAction);
+  } else if (button.wasDoubleTapped()) {
+    actionTap(doublePressAction);
   }
 
   // Heap fragmentation self-heal. The secure fetch needs one ~20KB contiguous block (see
@@ -5280,6 +5421,10 @@ void loop(void) {
     wakeMode = boardMode;
     softResetBoard(MODE_LOADCONFIG);
   } else if (isSleeping && !wasSleeping && useNSEclockForSleep && !NSEclockIsActive) u8g2.setContrast(DIMMED_BRIGHTNESS);
+
+  bool wasNightTime = isNightTime;
+  isNightTime = isItNightTime();
+  if (isNightTime != wasNightTime && !isSleeping) configDayNight();
 
   // WiFi Status icon
   if (WiFi.status() != WL_CONNECTED && wifiConnected) {
